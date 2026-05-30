@@ -1,0 +1,11 @@
+[Unit]
+Description=Year-end letter (daily-receipt ritual closure)
+Requires=yearend-letter.service
+
+[Timer]
+OnCalendar=*-12-31 23:55:00
+Persistent=true
+Unit=yearend-letter.service
+
+[Install]
+WantedBy=timers.target

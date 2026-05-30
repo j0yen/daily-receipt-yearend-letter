@@ -1,0 +1,143 @@
+{
+  "schema": "autobuilder.intent_card.v1",
+  "prd_source": "/home/jsy/wintermute/autobuilder/PRD-daily-receipt-yearend-letter.md",
+  "root_motivation": "Give the daily-receipt ritual an annual closure artifact — a longer thermal strip (~200-400 words) that a future-jsy reading the scroll years later will find at the bottom of the year's ribbon. The strip is composed by Claude from the year's cadence records (daily/weekly/monthly summaries) in the same past-Claude / future-Claude voice as the haikus; its PNG twin lands on the archive PDF cover. The arc needs a capstone that is proportionate to a year's worth of effort — three haiku syllables are not enough.",
+  "user_persona": "jsy — the solo developer whose daily thermal strips chronicle the year. Runs the tool once a year via systemd-user timer on Dec 31 at 23:55; may also run manually to preview or reprint.",
+  "unfakeable_metric": {
+    "name": "acceptance_tests_passing_count",
+    "lower_is_better": false,
+    "harness_command": "scripts/run-metrics.sh",
+    "target": 10
+  },
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "level": "MUST",
+      "description": "`yearend-letter compose 2026 --dry-run` against a stub cadence substrate with 12 monthly + 6 weekly + 30 daily records assembles a prompt, prints it to stdout, exits 0. No API call. Prompt contains the year '2026' and the system block's first sentence.",
+      "test": "tests/acceptance_ac1.rs"
+    },
+    {
+      "id": "AC2",
+      "level": "MUST",
+      "description": "With a mock HTTP server returning a well-formed letter (title + 3 paragraphs + signature), `yearend-letter compose 2026` writes letter.md, strip.escpos, strip.png, prompt.txt, meta.json under ~/wintermute/daily-receipt/yearend/2026/. All five files present and non-empty.",
+      "test": "tests/acceptance_ac2.rs"
+    },
+    {
+      "id": "AC3",
+      "level": "MUST",
+      "description": "Mock returns a malformed response (no signature line). `compose` exits 3, writes no output files. Stderr names the violation.",
+      "test": "tests/acceptance_ac3.rs"
+    },
+    {
+      "id": "AC4",
+      "level": "MUST",
+      "description": "`strip.escpos` begins with ESC @ (0x1B 0x40) and ends with GS V B 0 (0x1D 0x56 0x42 0x00). Inherits daily-receipt AC2 contract.",
+      "test": "tests/acceptance_ac4.rs"
+    },
+    {
+      "id": "AC5",
+      "level": "MUST",
+      "description": "`strip.png` is a valid PNG file (magic bytes check), width = 400 +/- 4 px, grayscale.",
+      "test": "tests/acceptance_ac5.rs"
+    },
+    {
+      "id": "AC6",
+      "level": "MUST",
+      "description": "System + few-shot blocks marked with cache_control: {type: ephemeral}. Verified via mock that request JSON contains cache_control on the appropriate content blocks.",
+      "test": "tests/acceptance_ac6.rs"
+    },
+    {
+      "id": "AC7",
+      "level": "MUST",
+      "description": "Re-running `compose 2026` after success exits 0 without re-calling the API (reads cached letter.md). `--re-roll` forces a new API call and archives the previous letter.md to letter.md.rolled-0.",
+      "test": "tests/acceptance_ac7.rs"
+    },
+    {
+      "id": "AC8",
+      "level": "MUST",
+      "description": "After successful compose, a yearly cadence record is emitted with produced_by: yearend-letter and path matching letter.md. Sources list contains the ULIDs of all weekly+monthly records fed into the prompt.",
+      "test": "tests/acceptance_ac8.rs"
+    },
+    {
+      "id": "AC9",
+      "level": "SHOULD",
+      "description": "systemd timer unit parses with `systemd-analyze verify` and the OnCalendar matches *-12-31 23:55:00. Service unit ExecStart references the installed binary path.",
+      "test": "tests/acceptance_ac9.rs"
+    },
+    {
+      "id": "AC10",
+      "level": "SHOULD",
+      "description": "`yearend-letter ls --json` returns an array of years with composed letters, each with year, title, composed_at, byte_size_md, byte_size_escpos.",
+      "test": "tests/acceptance_ac10.rs"
+    }
+  ],
+  "scope": [
+    "CLI binary `yearend-letter` with subcommands: compose <year>, compose <year> --dry-run, compose <year> --re-roll, print <year>, ls, ls --json",
+    "Prompt assembly from cadence records (daily summaries, weekly letters, monthly summaries, journal bullet headings)",
+    "Claude API call with cached system + few-shot blocks and ephemeral user block (ureq)",
+    "Response validation: title + 3 paragraphs + signature schema",
+    "Output artifacts: letter.md, strip.escpos, strip.png, prompt.txt, meta.json",
+    "ESC/POS rendering via daily-receipt path dep (render_long_text re-export)",
+    "PNG rasterization ~400px wide grayscale via ab_glyph + imageproc",
+    "Idempotent compose: cache hit skips API call; --re-roll archives previous",
+    "Cadence record emission after successful compose (yearly, produced_by: yearend-letter)",
+    "systemd-user timer + service units in units/ directory"
+  ],
+  "non_goals": [
+    "Multi-language support — English only in v0.1",
+    "Voice rotation across years — one voice (past-claude) in v0.1",
+    "Conditional firing based on strip count — always fires if timer enabled",
+    "Sending the letter anywhere (email, social) — strip and PNG are the artifacts",
+    "Integration with confidant or day-haiku binaries at runtime",
+    "Web service, WASM, or embedded targets",
+    "Automated PDF assembly — archive-pdf cover placement is PRD-daily-receipt-archive's job"
+  ],
+  "hard_constraints": {
+    "rust_edition": "2024",
+    "target_kind": "cli",
+    "deny_unsafe": true,
+    "max_deps": 12,
+    "msrv": "1.85",
+    "additional": {
+      "note": "daily-receipt is a path dep for ESC/POS rendering; ureq (not reqwest) for API client to keep dep tree small"
+    }
+  },
+  "five_whys_trace": [
+    {
+      "why": 1,
+      "q": "Why does the daily-receipt ritual need a year-end component?",
+      "a": "Three haiku lines per day accumulate but there is no closure artifact — the year's scroll ends mid-strip without punctuation."
+    },
+    {
+      "why": 2,
+      "q": "Why does closure require a separate strip rather than a longer haiku?",
+      "a": "A haiku's 17 syllables can't hold a year's specificity. The retrospective needs named milestones, concrete events, honest observations — that's 200-400 words minimum."
+    },
+    {
+      "why": 3,
+      "q": "Why does it need to be a thermal strip at all? A markdown file would suffice.",
+      "a": "The ritual is the scroll. If the year-end letter is only a file, it is invisible to anyone reading the physical ribbon. The strip IS the artifact; the markdown is the digital shadow."
+    },
+    {
+      "why": 4,
+      "q": "Why dedicate a separate PRD rather than extending daily-receipt?",
+      "a": "Once-a-year firing, longer output, different prompt structure, and archive-PDF cover placement make this a distinct tool. Bolting it on would complicate daily-receipt's LOC budget and test surface."
+    }
+  ],
+  "ambiguities_resolved": [
+    {
+      "question": "Does render_long_text already exist in daily-receipt?",
+      "resolution": "It does not yet exist. yearend-letter adds it as an extension to daily-receipt's lib.rs via path dep. The autobuilder scaffolds this addition and commits it to daily-receipt."
+    },
+    {
+      "question": "How does cadence intake work when the cadence substrate is not yet shipped?",
+      "resolution": "v0.1 yearend-letter defines its own cadence file schema and stub loader. AC1 uses a hand-crafted stub cadence dataset so tests are self-contained without the cadence binary."
+    },
+    {
+      "question": "MUST vs SHOULD for AC9 (systemd units) and AC10 (ls command)?",
+      "resolution": "AC9 requires systemd-analyze on the host (environment-dependent) and AC10 is a convenience command — both tagged SHOULD. The 8 MUST ACs cover the core value proposition."
+    }
+  ],
+  "created_at": "2026-05-29T00:00:00Z",
+  "intent_slug": "yearend-letter"
+}

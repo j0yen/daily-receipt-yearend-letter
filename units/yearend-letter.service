@@ -1,0 +1,13 @@
+[Unit]
+Description=Compose and print the year-end letter strip (daily-receipt ritual)
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.cargo/bin/yearend-letter compose %Y && %h/.cargo/bin/yearend-letter print %Y
+StandardOutput=journal
+StandardError=journal
+Environment=HOME=%h
+
+[Install]
+WantedBy=default.target
