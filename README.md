@@ -1,71 +1,57 @@
-# yearend-letter
+# daily-receipt-yearend-letter
 
-Year-end thermal strip for the daily-receipt ritual.
+Once a year, compose a longer thermal strip that reads the year's cadence records and closes the daily-receipt ritual — a letter from past-Claude to whoever reads the scroll later.
 
-Once a year — at 23:55 on December 31, fired by a systemd-user timer — compose a
-longer thermal strip reflecting on the year. Not three lines. Several paragraphs.
-The voice is the same past-Claude / future-Claude voice the daily haikus and
-confidant's weekly letters share. The year's cadence records (daily, weekly,
-monthly) are the primary intake. The strip's PNG twin lands on the cover of the
-year's archive PDF.
+The daily ritual prints three lines a day. This is its annual punctuation: on December 31, a systemd-user timer fires `yearend-letter compose`, which reads the year's daily, weekly, and monthly cadence records, sends them to the Anthropic API in the same past-Claude / future-Claude voice the haikus use, and writes a ~200–400-word letter. The letter prints as one long strip and its PNG twin becomes the cover of that year's archive PDF.
 
-This is the daily ritual's annual closure. The scroll's punctuation.
+## Why it exists
 
-## Acceptance criteria
-
-- **AC1**: `yearend-letter compose 2026 --dry-run` assembles a prompt from a stub
-  cadence substrate, prints it to stdout, exits 0 without calling the API.
-- **AC2**: With a mock HTTP server, `compose 2026` writes `letter.md`,
-  `strip.escpos`, `strip.png`, `prompt.txt`, `meta.json`. All five files present
-  and non-empty.
-- **AC3**: A malformed API response (no signature line) causes `compose` to exit 3,
-  write no output files, and name the violation on stderr.
-- **AC4**: `strip.escpos` begins with `ESC @` (0x1B 0x40) and ends with `GS V B 0`
-  (0x1D 0x56 0x42 0x00) — inherits daily-receipt's ESC/POS contract.
-- **AC5**: `strip.png` is a valid PNG file, width = 400 ± 4 px, grayscale.
-- **AC6**: System and few-shot prompt blocks carry `cache_control: {type: ephemeral}`.
-- **AC7**: Re-running `compose` after success exits 0 without re-calling the API
-  (cache hit). `--re-roll` forces a new call and archives the old letter.
-- **AC8**: After successful compose, a `yearly` cadence record is emitted with
-  `produced_by: yearend-letter` and `--path` referencing `letter.md`.
-- **AC9** (SHOULD): systemd timer unit parses with `systemd-analyze verify` and
-  `OnCalendar=*-12-31 23:55:00`. Service ExecStart references the binary.
-- **AC10** (SHOULD): `yearend-letter ls --json` returns an array with `year`,
-  `title`, `composed_at`, `byte_size_md`, `byte_size_escpos` fields.
+A year of daily strips is a pile of fragments. The year-end letter is the one artifact that reads the whole pile back and says what the year was — composed from the cadence substrate the daily renders have been quietly logging all along, not from memory or guesswork. It's the closing line of the scroll, and it inherits the daily strip's ESC/POS contract so it prints on the same hardware.
 
 ## Install
 
-```
+```sh
 cargo build --release
 install -Dm755 target/release/yearend-letter ~/.local/bin/yearend-letter
 
-# Install systemd units
 cp units/yearend-letter.{service,timer} ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now yearend-letter.timer
 ```
 
-## Usage
+The timer fires `OnCalendar=*-12-31 23:55:00`. A live `compose` needs `$ANTHROPIC_API_KEY`; `--dry-run` does not.
 
+## Quickstart
+
+```sh
+yearend-letter compose 2026 --dry-run   # assemble the prompt, print it, no API call
+yearend-letter compose 2026             # compose; write letter.md + strip.escpos + strip.png + prompt.txt + meta.json
+yearend-letter compose 2026 --re-roll   # force a fresh call; archive the previous letter
+yearend-letter print 2026               # send the composed strip to /dev/usb/lp0
+yearend-letter ls                        # list past year-end letters
+yearend-letter ls --json                 # structured output
 ```
-yearend-letter compose 2026           # compose; write md + escpos + png
-yearend-letter compose 2026 --dry-run # print prompt only
-yearend-letter compose 2026 --re-roll # force re-compose, archive old letter
-yearend-letter print 2026             # send the already-composed escpos to /dev/usb/lp0
-yearend-letter ls                     # list past year-end letters
-yearend-letter ls --json              # structured JSON output
-```
+
+`compose` is cached: once `letter.md` exists, re-running is a no-op (exit 0) unless you pass `--re-roll`, which archives the old letter to `letter.md.rolled-<N>` before composing again. A malformed API response — one missing the signature line — writes nothing, names the violation on stderr, and exits 3, so a bad response can never half-write the artifact.
 
 ## Output
 
-Default output directory: `~/wintermute/daily-receipt/yearend/<YYYY>/`
+Default directory: `~/wintermute/daily-receipt/yearend/<YYYY>/`
 
-- `letter.md` — the prose (~200–400 words).
-- `strip.escpos` — ESC/POS bytes for the thermal printer.
-- `strip.png` — 400px-wide grayscale PNG for the archive PDF cover.
-- `prompt.txt` — the assembled prompt (preserved for the scroll).
-- `meta.json` — model ID, timestamp, input cadence record IDs.
+| File           | What it is                                              |
+|----------------|---------------------------------------------------------|
+| `letter.md`    | the prose, ~200–400 words                                |
+| `strip.escpos` | ESC/POS bytes; opens `1B 40`, ends `1D 56 42 00`         |
+| `strip.png`    | ~400 px-wide grayscale PNG for the archive cover         |
+| `prompt.txt`   | the assembled prompt, kept with the scroll               |
+| `meta.json`    | model id, timestamp, token counts, source cadence ULIDs  |
+
+On a successful compose, a `yearly` cadence record is emitted (`produced_by: yearend-letter`) pointing at `letter.md`. Emitting the record is best-effort — if the `cadence` CLI is absent it warns and continues; the letter is still written.
+
+## Where it fits
+
+The annual closure of the daily-receipt family. It reads the cadence records that [`daily-receipt`](https://github.com/j0yen/daily-receipt) logs on every render, and prints on the hardware [`daily-receipt-printer`](https://github.com/j0yen/daily-receipt-printer) drives. The daily content comes from [`day-summarize`](https://github.com/j0yen/day-summarize), [`day-haiku`](https://github.com/j0yen/day-haiku), and [`day-stamps`](https://github.com/j0yen/day-stamps). Built via the [`autobuilder`](https://github.com/j0yen/autobuilder) pipeline.
 
 ## License
 
-Licensed under either of MIT or Apache-2.0 at your option.
+MIT or Apache-2.0, at your option.
